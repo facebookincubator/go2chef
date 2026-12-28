@@ -19,6 +19,7 @@ import (
 	"github.com/pkg/sftp"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
 
 	"github.com/spf13/pflag"
 )
@@ -42,14 +43,28 @@ var (
 )
 
 func main() {
+	knownHostsPath := pflag.String("known-hosts", "", "path to known_hosts file for SSH host key verification (default: ~/.ssh/known_hosts)")
 	pflag.Parse()
+
+	khPath := *knownHostsPath
+	if khPath == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			log.Fatalf("cannot determine home directory for known_hosts: %s", err)
+		}
+		khPath = filepath.Join(home, ".ssh", "known_hosts")
+	}
+	hostKeyCallback, err := knownhosts.New(khPath)
+	if err != nil {
+		log.Fatalf("failed to load known_hosts (%s): %s", khPath, err)
+	}
 
 	config := &ssh.ClientConfig{
 		User: *username,
 		Auth: []ssh.AuthMethod{
 			ssh.Password(*password),
 		},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		HostKeyCallback: hostKeyCallback,
 	}
 
 	if *windows && !strings.HasSuffix(*binary, ".exe") {
